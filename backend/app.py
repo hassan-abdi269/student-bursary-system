@@ -78,12 +78,37 @@ def create_app():
     def server_error(_):
         return jsonify({"error": "Internal server error."}), 500
 
-    # ─────────── Database Initialization ───────────
+    # ─────────── Database Initialization & Admin Seed ───────────
     with app.app_context():
         import models  # noqa
         try:
             db.create_all()
             print("✅ Database tables verified/created.")
+            
+            # Auto-create admin if it doesn't exist
+            admin_email = os.getenv("ADMIN_EMAIL", "admin@sbms.local")
+            admin_password = os.getenv("ADMIN_PASSWORD", "ChangeMe!2026")
+            admin_name = os.getenv("ADMIN_FULL_NAME", "System Administrator")
+            
+            if admin_email and admin_password:
+                from models import User
+                admin_user = User.query.filter_by(email=admin_email).first()
+                if not admin_user:
+                    print(f"👤 Creating admin account: {admin_email}")
+                    admin_user = User(
+                        email=admin_email,
+                        full_name=admin_name,
+                        role="admin",
+                        education_level="N/A", # Admin doesn't need this
+                        phone="0000000000",    # Default phone
+                    )
+                    admin_user.set_password(admin_password)
+                    db.session.add(admin_user)
+                    db.session.commit()
+                    print("✅ Admin account created successfully!")
+                else:
+                    print("✅ Admin account already exists.")
+
         except Exception as e:
             print("❌ DATABASE CONNECTION ERROR:", str(e))
 
