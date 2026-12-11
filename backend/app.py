@@ -18,8 +18,11 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     
-    # Ensure upload folder exists
-    Config.UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+    # Ensure upload folder exists (safely so Render doesn't crash if disk isn't mounted)
+    try:
+        Config.UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+    except PermissionError:
+        print("⚠️ Warning: Could not create UPLOAD_FOLDER. Disk may not be mounted.")
 
     db.init_app(app)
     Migrate(app, db)
@@ -79,8 +82,6 @@ def create_app():
     with app.app_context():
         import models  # noqa
         try:
-            # We wrap this in a try/except so that if the database is slow to wake up
-            # on Render, the app still boots and we see the error in the logs.
             db.create_all()
             print("✅ Database tables verified/created.")
         except Exception as e:
