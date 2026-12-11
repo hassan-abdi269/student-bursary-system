@@ -17,21 +17,20 @@ migrate = Migrate()
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    
+    # Ensure upload folder exists
     Config.UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 
     db.init_app(app)
     Migrate(app, db)
 
     # ─────────── CORS ───────────
-    # Never use "*" with credentials=True — the browser rejects it.
-    # CORS_ORIGINS should be a comma-separated list in prod (e.g.
-    # "https://sbms-frontend.onrender.com"), or "*" in dev (Flask-CORS
-    # will echo back the request's Origin so credentials work).
     raw_origins = app.config.get("CORS_ORIGINS", "*")
     if isinstance(raw_origins, str):
         origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     else:
         origins = list(raw_origins)
+    
     print("== CORS startup ==")
     print("origins:", origins)
 
@@ -61,7 +60,7 @@ def create_app():
     # ─────────── Serve uploaded files ───────────
     @app.get("/uploads/<path:filename>")
     def serve_uploads(filename):
-        return send_from_directory(str(Config.UPLOAD_FOLDER), filename)
+        return send_from_directory(str(app.config["UPLOAD_FOLDER"]), filename)
 
     # ─────────── Error handlers ───────────
     @app.errorhandler(413)
@@ -76,9 +75,16 @@ def create_app():
     def server_error(_):
         return jsonify({"error": "Internal server error."}), 500
 
+    # ─────────── Database Initialization ───────────
     with app.app_context():
         import models  # noqa
-        db.create_all()
+        try:
+            # We wrap this in a try/except so that if the database is slow to wake up
+            # on Render, the app still boots and we see the error in the logs.
+            db.create_all()
+            print("✅ Database tables verified/created.")
+        except Exception as e:
+            print("❌ DATABASE CONNECTION ERROR:", str(e))
 
     return app
 
