@@ -1,0 +1,114 @@
+import os
+import uuid
+from flask import Blueprint, request, jsonify, g, send_file, current_app
+from werkzeug.utils import secure_filename
+from extensions import db
+from models import Document
+from auth_utils import login_required, log_activity
+
+document_bp = Blueprint("documents", __name__, url_prefix="/api/student/documents")
+
+ALLOWED = {"pdf", "jpg", "jpeg", "png"}
+MAGIC = {
+    b"%PDF": "pdf",
+    b"\xff\xd8\xff": "jpg",
+    b"\x89PNG": "png",
+}
+
+
+def _sniff_ok(head: bytes) -> bool:
+    return any(head.startswith(sig) for sig in MAGIC)
+
+
+def _ensure_student(user):
+    from routes.student_routes import _ensure_student as ensure
+    return ensure(user)
+
+
+@document_bp.get("")
+@login_required(role="student")
+def list_docs():
+    student = _ensure_student(g.user)
+    rows = Document.query.filter_by(student_id=student.id) \
+                         .order_by(Document.created_at.desc()).all()
+    return jsonify({"items": [d.to_dict() for d in rows]}), 200
+
+
+@document_bp.post("")
+@login_required(role="student")
+def upload_doc():
+    student = _ensure_student(g.user)
+    file = request.files.get("file")
+    kind = (request.form.get("kind") or "").strip()
+    if not file or not kind:
+        return jsonify({"error": "file and kind are required."}), 400
+
+    filename = secure_filename(file.filename or "")
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in ALLOWED:
+        return jsonify({"error": "Only PDF, JPG, JPEG, PNG are allowed."}), 400
+
+    head = file.stream.read(8)
+    file.stream.seek(0)
+    if not _sniff_ok(head):
+        return jsonify({"error": "File content does not match its extension."}), 400
+
+    stored = f"{uuid.uuid4().hex}.{ext}"
+    dest = os.path.join(current_app.config["UPLOAD_FOLDER"], stored)
+    file.save(dest)
+
+    size = os.path.getsize(dest)
+    if size > 5 * 1024 * 1024:
+        os.remove(dest)
+        return jsonify({"error": "File exceeds 5 MB."}), 413
+
+    doc = Document(
+        student_id=student.id, kind=kind, original_name=filename,
+        stored_name=stored, mime=file.mimetype, size=size,
+    )
+    db.session.add(doc)
+    log_activity(g.user.id, "document_uploaded", {"kind": kind})
+    db.session.commit()
+    return jsonify({"document": doc.to_dict()}), 201
+
+
+@document_bp.get("/<int:did>/download")
+@login_required(role="student")
+def download_doc(did):
+    student = _ensure_student(g.user)
+    doc = Document.query.filter_by(id=did, student_id=student.id).first()
+    if not doc:
+        return jsonify({"error": "Not found."}), 404
+    path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
+    if not os.path.exists(path):
+        return jsonify({"error": "File missing on server."}), 410
+    return send_file(path, as_attachment=True, download_name=doc.original_name,
+                     mimetype=doc.mime)
+
+
+@document_bp.delete("/<int:did>")
+@login_required(role="student")
+def delete_doc(did):
+    student = _ensure_student(g.user)
+    doc = Document.query.filter_by(id=did, student_id=student.id).first()
+    if not doc:
+        return jsonify({"error": "Not found."}), 404
+    path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
+    if os.path.exists(path):
+        os.remove(path)
+    db.session.delete(doc)
+    db.session.commit()
+    return jsonify({"ok": True}), 200
+
+
+# ------------------------------------------------------------------
+# ADMIN view (any student's file, inline)
+# ------------------------------------------------------------------
+@document_bp.get("/<int:did>/view")
+@login_required(role="admin")
+def view_doc_admin(did):
+    doc = Document.query.get_or_404(did)
+    path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
+    if not os.path.exists(path):
+        return jsonify({"error": "File missing on server."}), 410
+    return send_file(path, mimetype=doc.mime)
