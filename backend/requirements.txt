@@ -13,3 +13,4 @@ werkzeug==3.1.9
 gunicorn==23.0.0
 psycopg[binary]==3.2.3
 flask-migrate==4.1.0
+cloudinary==1.41.0

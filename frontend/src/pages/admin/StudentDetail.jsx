@@ -192,7 +192,7 @@ export default function StudentDetail() {
   ];
 
   const photoSrc = student?.photo_url
-    ? assetUrl(`uploads/${student.photo_url}`)
+    ? assetUrl(student.photo_url)
     : null;
 
   return (

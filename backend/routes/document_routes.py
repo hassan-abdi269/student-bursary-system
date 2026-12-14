@@ -1,11 +1,14 @@
 import os
 import uuid
 import mimetypes
-from flask import Blueprint, request, jsonify, g, send_file, current_app
+import cloudinary
+import cloudinary.uploader
+from flask import Blueprint, request, jsonify, g, send_file, current_app, redirect
 from werkzeug.utils import secure_filename
 from extensions import db
 from models import Document
 from auth_utils import login_required, log_activity
+from config import Config
 
 document_bp = Blueprint("documents", __name__, url_prefix="/api/student/documents")
 
@@ -27,8 +30,15 @@ def _ensure_student(user):
     return ensure(user)
 
 
+def _cloudinary_enabled() -> bool:
+    return bool(
+        Config.CLOUDINARY_CLOUD_NAME
+        and Config.CLOUDINARY_API_KEY
+        and Config.CLOUDINARY_API_SECRET
+    )
+
+
 def _resolve_mime(doc: Document) -> str:
-    """Reliable MIME for browser rendering."""
     if doc.mime and "/" in doc.mime and doc.mime != "application/octet-stream":
         return doc.mime
     guess, _ = mimetypes.guess_type(doc.original_name or "")
@@ -75,16 +85,6 @@ def upload_doc():
     if not _sniff_ok(head):
         return jsonify({"error": "File content does not match its extension."}), 400
 
-    stored = f"{uuid.uuid4().hex}.{ext}"
-    dest = os.path.join(current_app.config["UPLOAD_FOLDER"], stored)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    file.save(dest)
-
-    size = os.path.getsize(dest)
-    if size > 5 * 1024 * 1024:
-        os.remove(dest)
-        return jsonify({"error": "File exceeds 5 MB."}), 413
-
     mime = (file.mimetype or "").strip()
     if not mime or mime == "application/octet-stream":
         mime, _ = mimetypes.guess_type(filename)
@@ -97,11 +97,35 @@ def upload_doc():
             "pdf": "application/pdf",
         }.get(ext, "application/octet-stream")
 
+    # ─── Upload to Cloudinary or local disk ───
+    if _cloudinary_enabled():
+        try:
+            result = cloudinary.uploader.upload(
+                file,
+                folder="sbms/documents",
+                resource_type="auto",
+                public_id=f"{uuid.uuid4().hex}",
+            )
+            stored_name = result["secure_url"]
+            size = result.get("bytes") or 0
+        except Exception as e:
+            return jsonify({"error": f"Upload failed: {e}"}), 500
+    else:
+        stored = f"{uuid.uuid4().hex}.{ext}"
+        dest = os.path.join(current_app.config["UPLOAD_FOLDER"], stored)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        file.save(dest)
+        size = os.path.getsize(dest)
+        if size > 5 * 1024 * 1024:
+            os.remove(dest)
+            return jsonify({"error": "File exceeds 5 MB."}), 413
+        stored_name = stored
+
     doc = Document(
         student_id=student.id,
         kind=kind,
         original_name=filename,
-        stored_name=stored,
+        stored_name=stored_name,
         mime=mime,
         size=size,
     )
@@ -118,6 +142,10 @@ def download_doc(did):
     doc = Document.query.filter_by(id=did, student_id=student.id).first()
     if not doc:
         return jsonify({"error": "Not found."}), 404
+
+    # Cloudinary URL → redirect
+    if doc.stored_name and doc.stored_name.startswith(("http://", "https://")):
+        return redirect(doc.stored_name, code=302)
 
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
     if not os.path.exists(path):
@@ -138,9 +166,23 @@ def delete_doc(did):
     doc = Document.query.filter_by(id=did, student_id=student.id).first()
     if not doc:
         return jsonify({"error": "Not found."}), 404
-    path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
-    if os.path.exists(path):
-        os.remove(path)
+
+    # Cloudinary delete
+    if doc.stored_name and doc.stored_name.startswith(("http://", "https://")):
+        try:
+            after_folder = doc.stored_name.split("/sbms/documents/")[-1]
+            public_id = after_folder.rsplit(".", 1)[0]
+            cloudinary.uploader.destroy(
+                f"sbms/documents/{public_id}",
+                resource_type="auto",
+            )
+        except Exception as e:
+            print(f"⚠️ Cloudinary delete failed: {e}")
+    else:
+        path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
+        if os.path.exists(path):
+            os.remove(path)
+
     db.session.delete(doc)
     db.session.commit()
     return jsonify({"ok": True}), 200
@@ -150,6 +192,10 @@ def delete_doc(did):
 @login_required(role="admin")
 def view_doc_admin(did):
     doc = Document.query.get_or_404(did)
+
+    if doc.stored_name and doc.stored_name.startswith(("http://", "https://")):
+        return redirect(doc.stored_name, code=302)
+
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], doc.stored_name)
     if not os.path.exists(path):
         return jsonify({"error": "File missing on server."}), 410

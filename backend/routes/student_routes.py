@@ -1,9 +1,14 @@
 import os
 import uuid
+import cloudinary
+import cloudinary.uploader
 from flask import Blueprint, request, jsonify, g, current_app
 from extensions import db
-from models import Student, Guardian, Education, Qualification, Skill, Achievement, Application
+from models import (
+    Student, Guardian, Education, Qualification, Skill, Achievement, Application,
+)
 from auth_utils import login_required, log_activity
+from config import Config
 
 student_bp = Blueprint("student", __name__, url_prefix="/api/student")
 
@@ -20,19 +25,31 @@ def _ensure_student(user) -> Student:
 def _profile_completion(student, educations) -> int:
     checks = []
     if student:
-        checks += [bool(student.dob), bool(student.gender), bool(student.county),
-                   bool(student.sub_county), bool(student.address)]
+        checks += [
+            bool(student.dob), bool(student.gender), bool(student.county),
+            bool(student.sub_county), bool(student.address),
+        ]
     else:
         checks += [False] * 5
     checks.append(bool(educations))
     if student and student.guardian:
         g_ = student.guardian
-        checks += [bool(g_.guardian_name or g_.father_name or g_.mother_name),
-                   bool(g_.guardian_phone or g_.father_phone or g_.mother_phone),
-                   bool(g_.occupation)]
+        checks += [
+            bool(g_.guardian_name or g_.father_name or g_.mother_name),
+            bool(g_.guardian_phone or g_.father_phone or g_.mother_phone),
+            bool(g_.occupation),
+        ]
     else:
         checks += [False] * 3
     return round(sum(1 for c in checks if c) * 100 / len(checks))
+
+
+def _cloudinary_enabled() -> bool:
+    return bool(
+        Config.CLOUDINARY_CLOUD_NAME
+        and Config.CLOUDINARY_API_KEY
+        and Config.CLOUDINARY_API_SECRET
+    )
 
 
 @student_bp.get("/profile")
@@ -53,8 +70,8 @@ def update_biodata():
     user = g.user
     student = _ensure_student(user)
     data = request.get_json(silent=True) or {}
-    for key in ["dob", "gender", "id_number", "birth_cert_no", "county", "sub_county",
-                "ward", "village", "address", "alt_phone"]:
+    for key in ["dob", "gender", "id_number", "birth_cert_no", "county",
+                "sub_county", "ward", "village", "address", "alt_phone"]:
         if key in data:
             setattr(student, key, data[key])
     log_activity(user.id, "biodata_updated")
@@ -71,9 +88,10 @@ def update_guardian():
     if not student.guardian:
         db.session.add(guardian)
     data = request.get_json(silent=True) or {}
-    for key in ["father_name", "father_phone", "mother_name", "mother_phone", "guardian_name",
-                "guardian_relationship", "guardian_phone", "occupation", "monthly_income",
-                "family_members", "siblings", "siblings_in_school", "orphan_status"]:
+    for key in ["father_name", "father_phone", "mother_name", "mother_phone",
+                "guardian_name", "guardian_relationship", "guardian_phone",
+                "occupation", "monthly_income", "family_members", "siblings",
+                "siblings_in_school", "orphan_status"]:
         if key in data:
             setattr(guardian, key, data[key])
     log_activity(user.id, "guardian_updated")
@@ -96,8 +114,13 @@ def add_education():
     data = request.get_json(silent=True) or {}
     if not data.get("level") or not data.get("institution"):
         return jsonify({"error": "level and institution are required."}), 400
-    row = Education(student_id=student.id, level=data["level"], institution=data["institution"])
-    for k in ["location", "course", "admission_no", "start_year", "end_year", "status", "qualification", "grade"]:
+    row = Education(
+        student_id=student.id,
+        level=data["level"],
+        institution=data["institution"],
+    )
+    for k in ["location", "course", "admission_no", "start_year",
+              "end_year", "status", "qualification", "grade"]:
         if k in data:
             setattr(row, k, data[k])
     db.session.add(row)
@@ -184,7 +207,11 @@ def add_skill():
     data = request.get_json(silent=True) or {}
     if not data.get("name"):
         return jsonify({"error": "name is required."}), 400
-    row = Skill(student_id=student.id, name=data["name"], category=data.get("category"))
+    row = Skill(
+        student_id=student.id,
+        name=data["name"],
+        category=data.get("category"),
+    )
     db.session.add(row)
     db.session.commit()
     return jsonify({"item": row.to_dict()}), 201
@@ -247,10 +274,18 @@ def dashboard():
     total = Application.query.filter_by(student_id=student.id).count()
     pending = Application.query.filter(
         Application.student_id == student.id,
-        Application.status.in_(("Submitted", "Under Review", "Additional Information Required")),
+        Application.status.in_(
+            ("Submitted", "Under Review", "Additional Information Required")
+        ),
     ).count()
-    approved = Application.query.filter_by(student_id=student.id, status="Approved").count()
-    latest = Application.query.filter_by(student_id=student.id).order_by(Application.submitted_at.desc()).first()
+    approved = Application.query.filter_by(
+        student_id=student.id, status="Approved"
+    ).count()
+    latest = (
+        Application.query.filter_by(student_id=student.id)
+        .order_by(Application.submitted_at.desc())
+        .first()
+    )
     return jsonify({
         "user": user.to_public(),
         "student": student.to_dict(),
@@ -265,36 +300,52 @@ def dashboard():
 
 
 # ------------------------------------------------------------------
-# NEW: Profile Photo Upload
+# Profile photo upload (Cloudinary + local fallback)
 # ------------------------------------------------------------------
 @student_bp.post("/profile/photo")
 @login_required(role="student")
 def upload_profile_photo():
     student = _ensure_student(g.user)
-    
-    if 'photo' not in request.files:
+
+    if "photo" not in request.files:
         return jsonify({"error": "No photo uploaded."}), 400
-        
-    file = request.files['photo']
-    if file.filename == '':
+
+    file = request.files["photo"]
+    if file.filename == "":
         return jsonify({"error": "No file selected."}), 400
-        
+
     allowed = {"png", "jpg", "jpeg", "webp"}
-    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
-    
+    ext = (
+        file.filename.rsplit(".", 1)[-1].lower()
+        if "." in file.filename
+        else ""
+    )
     if ext not in allowed:
         return jsonify({"error": "Only PNG, JPG, JPEG, WEBP allowed."}), 400
-        
-    # Save file
-    filename = f"profile-{uuid.uuid4().hex}.{ext}"
-    upload_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "profiles")
-    os.makedirs(upload_dir, exist_ok=True)
-    
-    file_path = os.path.join(upload_dir, filename)
-    file.save(file_path)
-    
-    # Update student record
-    student.photo_url = f"profiles/{filename}"
+
+    if _cloudinary_enabled():
+        try:
+            result = cloudinary.uploader.upload(
+                file,
+                folder="sbms/profiles",
+                resource_type="image",
+                public_id=f"student_{student.id}_{uuid.uuid4().hex[:8]}",
+                transformation=[
+                    {"width": 400, "height": 400, "crop": "fill"}
+                ],
+            )
+            student.photo_url = result["secure_url"]
+        except Exception as e:
+            return jsonify({"error": f"Upload failed: {e}"}), 500
+    else:
+        filename = f"profile-{uuid.uuid4().hex}.{ext}"
+        upload_dir = os.path.join(
+            current_app.config["UPLOAD_FOLDER"], "profiles"
+        )
+        os.makedirs(upload_dir, exist_ok=True)
+        file_path = os.path.join(upload_dir, filename)
+        file.save(file_path)
+        student.photo_url = f"profiles/{filename}"
+
     db.session.commit()
-    
     return jsonify({"photo_url": student.photo_url}), 200

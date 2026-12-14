@@ -146,7 +146,7 @@ export default function ProfileWizard() {
     .toUpperCase();
 
   const photoSrc = personal.photo_url
-    ? assetUrl(`uploads/${personal.photo_url}`)
+    ? assetUrl(personal.photo_url)
     : null;
 
   return (

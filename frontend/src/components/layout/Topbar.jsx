@@ -70,7 +70,7 @@ export default function Topbar({
 
   // Resolved photo URL (null → initials)
   const avatarSrc = user?.photo_url
-    ? assetUrl(`uploads/${user.photo_url}`)
+    ? assetUrl(user.photo_url)
     : null;
 
   // ---- theme tokens ----

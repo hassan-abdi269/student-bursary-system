@@ -187,7 +187,8 @@ export default function Biodata() {
     .slice(0, 2)
     .toUpperCase();
 
-  const photoSrc = form.photo_url ? assetUrl(`uploads/${form.photo_url}`) : null;
+  // Works for both Cloudinary and local
+  const photoSrc = form.photo_url ? assetUrl(form.photo_url) : null;
 
   if (loading)
     return (
@@ -216,7 +217,6 @@ export default function Biodata() {
         </div>
       )}
 
-      {/* Header with photo */}
       <div className="card p-6">
         <div className="flex items-start gap-4">
           <div className="relative group shrink-0">
@@ -272,7 +272,6 @@ export default function Biodata() {
         </div>
       </div>
 
-      {/* Form */}
       <form onSubmit={onSubmit} className="space-y-4">
         {SECTIONS.map((section) => {
           const c = COLOR_MAP[section.color];

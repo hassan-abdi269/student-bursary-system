@@ -80,10 +80,8 @@ export default function Settings() {
     .slice(0, 2)
     .toUpperCase();
 
-  // ⬇️ resolved via assetUrl — no more hardcoded localhost
-  const photoSrc = user?.photo_url
-    ? assetUrl(`uploads/${user.photo_url}`)
-    : null;
+  // Works for both Cloudinary URLs (https://…) and local fallback (profiles/…)
+  const photoSrc = user?.photo_url ? assetUrl(user.photo_url) : null;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -126,6 +124,7 @@ export default function Settings() {
                   initials
                 )}
               </div>
+
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}

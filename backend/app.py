@@ -1,5 +1,6 @@
 from flask import Flask, jsonify, send_from_directory
 import os
+import cloudinary
 from flask_migrate import Migrate
 from config import Config
 from extensions import db, cors
@@ -17,23 +18,39 @@ migrate = Migrate()
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    
-    # Ensure upload folder exists (safely so Render doesn't crash if disk isn't mounted)
+
+    # Local upload folder (fallback when Cloudinary is disabled)
     try:
         Config.UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
     except PermissionError:
-        print("⚠️ Warning: Could not create UPLOAD_FOLDER. Disk may not be mounted.")
+        print("⚠️ Warning: Could not create UPLOAD_FOLDER.")
+
+    # ─── Cloudinary ───
+    if (
+        Config.CLOUDINARY_CLOUD_NAME
+        and Config.CLOUDINARY_API_KEY
+        and Config.CLOUDINARY_API_SECRET
+    ):
+        cloudinary.config(
+            cloud_name=Config.CLOUDINARY_CLOUD_NAME,
+            api_key=Config.CLOUDINARY_API_KEY,
+            api_secret=Config.CLOUDINARY_API_SECRET,
+            secure=True,
+        )
+        print("✅ Cloudinary configured")
+    else:
+        print("⚠️ Cloudinary not configured — uploads will use local disk")
 
     db.init_app(app)
     Migrate(app, db)
 
-    # ─────────── CORS ───────────
+    # ─── CORS ───
     raw_origins = app.config.get("CORS_ORIGINS", "*")
     if isinstance(raw_origins, str):
         origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     else:
         origins = list(raw_origins)
-    
+
     print("== CORS startup ==")
     print("origins:", origins)
 
@@ -46,7 +63,7 @@ def create_app():
         expose_headers=["Set-Cookie"],
     )
 
-    # ─────────── Blueprints ───────────
+    # ─── Blueprints ───
     app.register_blueprint(auth_bp)
     app.register_blueprint(student_bp)
     app.register_blueprint(bursary_bp)
@@ -55,17 +72,17 @@ def create_app():
     app.register_blueprint(document_bp)
     app.register_blueprint(admin_bp)
 
-    # ─────────── Health ───────────
+    # ─── Health ───
     @app.get("/api/health")
     def health():
         return jsonify({"status": "ok"}), 200
 
-    # ─────────── Serve uploaded files ───────────
+    # ─── Local uploads fallback ───
     @app.get("/uploads/<path:filename>")
     def serve_uploads(filename):
         return send_from_directory(str(app.config["UPLOAD_FOLDER"]), filename)
 
-    # ─────────── Error handlers ───────────
+    # ─── Error handlers ───
     @app.errorhandler(413)
     def too_large(_):
         return jsonify({"error": "File too large (max 5 MB)."}), 413
@@ -78,18 +95,17 @@ def create_app():
     def server_error(_):
         return jsonify({"error": "Internal server error."}), 500
 
-    # ─────────── Database Initialization & Admin Seed ───────────
+    # ─── DB + admin seed ───
     with app.app_context():
         import models  # noqa
         try:
             db.create_all()
             print("✅ Database tables verified/created.")
-            
-            # Auto-create admin if it doesn't exist
+
             admin_email = os.getenv("ADMIN_EMAIL", "admin@sbms.local")
             admin_password = os.getenv("ADMIN_PASSWORD", "ChangeMe!2026")
             admin_name = os.getenv("ADMIN_FULL_NAME", "System Administrator")
-            
+
             if admin_email and admin_password:
                 from models import User
                 admin_user = User.query.filter_by(email=admin_email).first()
@@ -99,8 +115,8 @@ def create_app():
                         email=admin_email,
                         full_name=admin_name,
                         role="admin",
-                        education_level="N/A", # Admin doesn't need this
-                        phone="0000000000",    # Default phone
+                        education_level="N/A",
+                        phone="0000000000",
                     )
                     admin_user.set_password(admin_password)
                     db.session.add(admin_user)
@@ -108,7 +124,6 @@ def create_app():
                     print("✅ Admin account created successfully!")
                 else:
                     print("✅ Admin account already exists.")
-
         except Exception as e:
             print("❌ DATABASE CONNECTION ERROR:", str(e))
 

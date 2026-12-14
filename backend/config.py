@@ -37,10 +37,14 @@ class Config:
         if o.strip()
     ]
 
-    # UPLOADS
-    # Note: On Render, set this to /var/data/uploads (requires mounting a Disk)
+    # UPLOADS (local fallback when Cloudinary isn't configured)
     UPLOAD_FOLDER = Path(os.environ.get("UPLOAD_FOLDER", str(BASE_DIR / "uploads")))
     MAX_CONTENT_LENGTH = 8 * 1024 * 1024
     ALLOWED_EXTENSIONS = {"pdf", "jpg", "jpeg", "png", "webp"}
+
+    # CLOUDINARY
+    CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY")
+    CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET")
 
     JSON_SORT_KEYS = False
