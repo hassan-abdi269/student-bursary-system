@@ -4,11 +4,9 @@ import {
   ArrowLeft, FileText, ExternalLink, X, Mail, Phone,
   GraduationCap, ClipboardList, FolderOpen, User as UserIcon,
   ToggleLeft, ToggleRight, Award, Sparkles, Trophy, Calendar,
-  Building2, Hash, CheckCircle2, AlertCircle
+  Building2, Hash, CheckCircle2, AlertCircle,
 } from "lucide-react";
-import { api, assetUrl } from "../../App"; // <--- Import assetUrl here
-
-const API_ORIGIN = "http://localhost:5000/api";
+import { api, assetUrl } from "../../App";
 
 const STATUS_BADGE = {
   Approved: "badge-green",
@@ -18,32 +16,30 @@ const STATUS_BADGE = {
   "Additional Information Required": "badge-yellow",
 };
 
-// ⬇️ Updated Avatar Component
 function Avatar({ name, src, size = "lg" }) {
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
   const initials = (name || "?")
     .split(" ")
     .map((w) => w[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const sizes = {
-    lg: "h-16 w-16 text-xl",
-    sm: "h-9 w-9 text-xs",
-  };
+  const sizes = { lg: "h-16 w-16 text-xl", sm: "h-9 w-9 text-xs" };
 
   return (
     <div
       className={`${sizes[size]} rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white grid place-items-center font-bold shrink-0 shadow-sm overflow-hidden`}
     >
-      {src ? (
+      {src && !imgError ? (
         <img
           src={src}
           alt={name}
           className="h-full w-full object-cover"
-          onError={(e) => {
-            // If image fails to load, hide it so initials fallback logic can work
-            e.currentTarget.style.display = "none";
-          }}
+          onError={() => setImgError(true)}
         />
       ) : (
         initials
@@ -112,6 +108,9 @@ function Tabs({ active, onChange, tabs }) {
   );
 }
 
+const isImageMime = (mime) => /^image\/(jpe?g|png|webp|gif|bmp)$/i.test(mime || "");
+const isPdfMime = (mime) => /^application\/pdf$/i.test(mime || "");
+
 export default function StudentDetail() {
   const { id } = useParams();
   const [data, setData] = useState(null);
@@ -148,12 +147,18 @@ export default function StudentDetail() {
   };
 
   if (err && !data)
-    return <div className="rounded-xl bg-red-50 text-red-700 text-sm px-3 py-2">{err}</div>;
+    return (
+      <div className="rounded-xl bg-red-50 text-red-700 text-sm px-3 py-2">
+        {err}
+      </div>
+    );
   if (!data) {
     return (
       <div className="card p-8 text-center max-w-5xl mx-auto">
         <div className="h-6 w-6 rounded-full border-2 border-slate-200 border-t-brand-600 animate-spin mx-auto" />
-        <div className="text-sm text-slate-500 mt-3">Loading student profile…</div>
+        <div className="text-sm text-slate-500 mt-3">
+          Loading student profile…
+        </div>
       </div>
     );
   }
@@ -166,7 +171,7 @@ export default function StudentDetail() {
     skills = [],
     achievements = [],
     documents = [],
-    applications = []
+    applications = [],
   } = data;
 
   const hasBiodata = !!(student?.dob && student?.county);
@@ -186,9 +191,8 @@ export default function StudentDetail() {
     { key: "documents", label: "Documents", icon: FolderOpen, count: documents.length },
   ];
 
-  // ⬇️ Resolve the photo URL using the helper
-  const photoSrc = student?.photo_url 
-    ? assetUrl(`uploads/${student.photo_url}`) 
+  const photoSrc = student?.photo_url
+    ? assetUrl(`uploads/${student.photo_url}`)
     : null;
 
   return (
@@ -202,9 +206,8 @@ export default function StudentDetail() {
 
       <div className="card p-6">
         <div className="flex flex-col sm:flex-row sm:items-start gap-5">
-          {/* ⬇️ Pass the resolved src to the Avatar */}
           <Avatar name={user.full_name} src={photoSrc} />
-          
+
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div>
@@ -281,7 +284,6 @@ export default function StudentDetail() {
 
       <Tabs active={tab} onChange={setTab} tabs={tabs} />
 
-      {/* Overview tab */}
       {tab === "overview" && (
         <div className="card p-5">
           <h2 className="font-semibold text-slate-900 mb-2">Biodata</h2>
@@ -308,11 +310,14 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Education tab */}
       {tab === "education" && (
         <div className="card p-5">
           {educations.length === 0 ? (
-            <Empty icon={GraduationCap} title="No education records" sub="Student hasn't added any." />
+            <Empty
+              icon={GraduationCap}
+              title="No education records"
+              sub="Student hasn't added any."
+            />
           ) : (
             <ul className="divide-y divide-slate-100">
               {educations.map((e) => (
@@ -321,9 +326,12 @@ export default function StudentDetail() {
                     <GraduationCap className="h-5 w-5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-slate-900">{e.institution}</div>
+                    <div className="font-medium text-slate-900">
+                      {e.institution}
+                    </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {e.level} · {e.start_year || "?"}–{e.end_year || "present"} · {e.status}
+                      {e.level} · {e.start_year || "?"}–{e.end_year || "present"} ·{" "}
+                      {e.status}
                     </div>
                     {e.course && (
                       <div className="text-xs text-slate-600 mt-1">
@@ -338,15 +346,21 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Qualifications tab */}
       {tab === "qualifications" && (
         <div className="card p-5">
           {qualifications.length === 0 ? (
-            <Empty icon={Award} title="No qualifications" sub="Student hasn't added any certificates or diplomas." />
+            <Empty
+              icon={Award}
+              title="No qualifications"
+              sub="Student hasn't added any certificates or diplomas."
+            />
           ) : (
             <div className="grid sm:grid-cols-2 gap-3">
               {qualifications.map((q) => (
-                <div key={q.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                <div
+                  key={q.id}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50"
+                >
                   <div className="flex items-start gap-3">
                     <div className="h-10 w-10 rounded-lg bg-amber-50 text-amber-600 grid place-items-center shrink-0">
                       <Award className="h-5 w-5" />
@@ -354,9 +368,21 @@ export default function StudentDetail() {
                     <div>
                       <div className="font-medium text-slate-900">{q.name}</div>
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                        {q.institution && <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3"/> {q.institution}</span>}
-                        {q.year && <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3"/> {q.year}</span>}
-                        {q.cert_number && <span className="inline-flex items-center gap-1"><Hash className="h-3 w-3"/> {q.cert_number}</span>}
+                        {q.institution && (
+                          <span className="inline-flex items-center gap-1">
+                            <Building2 className="h-3 w-3" /> {q.institution}
+                          </span>
+                        )}
+                        {q.year && (
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3 w-3" /> {q.year}
+                          </span>
+                        )}
+                        {q.cert_number && (
+                          <span className="inline-flex items-center gap-1">
+                            <Hash className="h-3 w-3" /> {q.cert_number}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -367,7 +393,6 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Skills & Achievements tab */}
       {tab === "skills" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="card p-5">
@@ -379,27 +404,41 @@ export default function StudentDetail() {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {skills.map((s) => (
-                  <span key={s.id} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm bg-pink-50 text-pink-700 border border-pink-200">
+                  <span
+                    key={s.id}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm bg-pink-50 text-pink-700 border border-pink-200"
+                  >
                     {s.name}
                   </span>
                 ))}
               </div>
             )}
           </div>
-          
+
           <div className="card p-5">
             <h2 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-amber-500" /> Achievements ({achievements.length})
+              <Trophy className="h-4 w-4 text-amber-500" /> Achievements (
+              {achievements.length})
             </h2>
             {achievements.length === 0 ? (
-              <Empty icon={Trophy} title="No achievements" sub="No achievements recorded." />
+              <Empty
+                icon={Trophy}
+                title="No achievements"
+                sub="No achievements recorded."
+              />
             ) : (
               <ul className="space-y-3">
                 {achievements.map((a) => (
-                  <li key={a.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50">
-                    <div className="font-medium text-slate-900 text-sm">{a.title}</div>
+                  <li
+                    key={a.id}
+                    className="p-3 rounded-xl border border-slate-100 bg-slate-50"
+                  >
+                    <div className="font-medium text-slate-900 text-sm">
+                      {a.title}
+                    </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {a.category} {a.organization && `· ${a.organization}`} {a.when && `· ${a.when}`}
+                      {a.category} {a.organization && `· ${a.organization}`}{" "}
+                      {a.when && `· ${a.when}`}
                     </div>
                   </li>
                 ))}
@@ -409,7 +448,6 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Applications tab */}
       {tab === "applications" && (
         <div className="card p-5">
           {applications.length === 0 ? (
@@ -421,7 +459,10 @@ export default function StudentDetail() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {applications.map((a) => (
-                <li key={a.id} className="py-3 flex items-center justify-between gap-3">
+                <li
+                  key={a.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
                   <div className="min-w-0">
                     <div className="font-medium text-slate-900 truncate">
                       {a.bursary_name}
@@ -451,7 +492,6 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Documents tab */}
       {tab === "documents" && (
         <div className="card p-5">
           {documents.length === 0 ? (
@@ -463,9 +503,9 @@ export default function StudentDetail() {
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {documents.map((d) => {
-                const url = `${API_ORIGIN}/student/documents/${d.id}/view`;
-                const isImage = (d.mime || "").startsWith("image/");
-                const isPdf = (d.mime || "") === "application/pdf";
+                const url = assetUrl(`student/documents/${d.id}/view`);
+                const isImg = isImageMime(d.mime);
+                const isPdf = isPdfMime(d.mime);
 
                 return (
                   <div
@@ -487,7 +527,7 @@ export default function StudentDetail() {
                       </a>
                     </div>
 
-                    {isImage ? (
+                    {isImg ? (
                       <button
                         type="button"
                         onClick={() => setLightbox({ url, title: d.kind })}
@@ -527,7 +567,6 @@ export default function StudentDetail() {
         </div>
       )}
 
-      {/* Lightbox */}
       {lightbox && (
         <div
           onClick={() => setLightbox(null)}
