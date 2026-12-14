@@ -3,11 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft, Calendar, Wallet, FileCheck, Upload, CheckCircle2,
   X, FileText, ShieldCheck, AlertCircle, Award,
-  GraduationCap // <-- ADDED THIS IMPORT
+  GraduationCap, Lock // <-- Added Lock for disabled button
 } from "lucide-react";
-import { api } from "../../App";
-
-const API_ORIGIN = "http://localhost:5000/api";
+import { api, assetUrl } from "../../App";
 
 export default function BursaryDetail() {
   const { id } = useParams();
@@ -127,6 +125,20 @@ export default function BursaryDetail() {
     }
   };
 
+  // Helper to determine true status based on dates
+  const getStatus = (b) => {
+    if (!b) return "Loading";
+    if (!b.is_published) return "Draft";
+    
+    // Compare dates (strip time)
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    
+    if (b.open_date && new Date(b.open_date) > today) return "Upcoming";
+    if (b.close_date && new Date(b.close_date) < today) return "Closed";
+    return "Open";
+  };
+
   if (loading) {
     return (
       <div className="card p-12 text-center max-w-4xl mx-auto">
@@ -143,15 +155,16 @@ export default function BursaryDetail() {
   if (!bursary) return null;
 
   const existing = myApps.find((a) => a.bursary_id === bursary.id);
-  const isOpen = bursary.status === "open";
+  const currentStatus = getStatus(bursary);
+  const isOpen = currentStatus === "Open";
   
   const badgeMap = {
-    open: "badge-green",
-    upcoming: "badge-blue",
-    closed: "badge-gray",
-    unpublished: "badge-gray",
+    Open: "badge-green",
+    Upcoming: "badge-blue",
+    Closed: "badge-gray",
+    Draft: "badge-gray",
   };
-  const badge = badgeMap[bursary.status] || "badge-gray";
+  const badge = badgeMap[currentStatus] || "badge-gray";
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -162,13 +175,33 @@ export default function BursaryDetail() {
         <ArrowLeft className="h-4 w-4" /> Back to bursaries
       </Link>
 
+      {/* Status Banner */}
+      <div className={`px-4 py-3 rounded-xl border flex items-start gap-3 ${
+        currentStatus === "Open" ? "bg-green-50 border-green-200 text-green-800" :
+        currentStatus === "Upcoming" ? "bg-amber-50 border-amber-200 text-amber-800" :
+        "bg-slate-50 border-slate-200 text-slate-800"
+      }`}>
+        <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold">
+            {currentStatus === "Open" ? "Applications are Open" : 
+             currentStatus === "Upcoming" ? "Opening Soon" : "Applications Closed"}
+          </p>
+          <p className="text-sm mt-1 opacity-90">
+            {currentStatus === "Open" && bursary.close_date && `Closes on ${new Date(bursary.close_date).toLocaleDateString()}`}
+            {currentStatus === "Upcoming" && bursary.open_date && `Opens on ${new Date(bursary.open_date).toLocaleDateString()}`}
+            {currentStatus === "Closed" && "This bursary is no longer accepting applications."}
+          </p>
+        </div>
+      </div>
+
       {/* --- Main Info Card --- */}
       <div className="card overflow-hidden">
         {/* Header strip */}
         <div className="bg-slate-50 border-b border-slate-100 p-6 sm:p-8">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
             <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${badge}`}>
-              {bursary.status}
+              {currentStatus}
             </span>
             {bursary.max_amount && (
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">
@@ -266,10 +299,13 @@ export default function BursaryDetail() {
               </Link>
             </div>
           ) : !isOpen ? (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 flex items-center justify-center gap-2">
-              <Wallet className="h-5 w-5 text-amber-600" /> 
-              This bursary is currently <b>{bursary.status}</b> and is not accepting applications.
-            </div>
+            <button
+              disabled
+              className="w-full py-3 text-base font-medium rounded-xl bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <Lock className="h-5 w-5" />
+              {currentStatus === "Upcoming" ? "Applications Not Yet Open" : "Applications Closed"}
+            </button>
           ) : !showApply ? (
             <button
               onClick={() => setShowApply(true)}
@@ -382,7 +418,7 @@ export default function BursaryDetail() {
                           <div className="flex items-center gap-3 mt-3 pt-3 border-t border-green-200/50">
                             {(selectedDoc.mime || "").startsWith("image/") ? (
                               <img
-                                src={`${API_ORIGIN}/student/documents/${selectedDoc.id}/download`}
+                                src={assetUrl(`student/documents/${selectedDoc.id}/download`)}
                                 alt={selectedDoc.original_name}
                                 className="h-10 w-10 rounded object-cover border border-slate-200 shadow-sm"
                               />

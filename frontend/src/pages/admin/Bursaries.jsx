@@ -2,7 +2,8 @@ import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Plus, Wallet, Pencil, Trash2, CheckCircle2, FileEdit,
-  AlertCircle, Calendar, ShieldCheck, ArrowUpRight, Award
+  AlertCircle, Calendar, ShieldCheck, ArrowUpRight, Award,
+  ToggleLeft, ToggleRight // Added for publish button
 } from "lucide-react";
 import { api } from "../../App";
 
@@ -31,6 +32,15 @@ export default function Bursaries() {
     try {
       await api.delete(`/bursaries/admin/${id}`);
       setConfirmDel(null);
+      await load();
+    } catch (e) {
+      setErr(e?.response?.data?.error || e.message);
+    }
+  };
+
+  const togglePublish = async (b) => {
+    try {
+      await api.put(`/bursaries/admin/${b.id}`, { is_published: !b.is_published });
       await load();
     } catch (e) {
       setErr(e?.response?.data?.error || e.message);
@@ -180,6 +190,19 @@ export default function Bursaries() {
 
               {/* Actions */}
               <div className="flex sm:flex-col gap-2 shrink-0 sm:border-l sm:border-slate-100 sm:pl-4 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                
+                <button
+                  onClick={() => togglePublish(b)}
+                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                    b.is_published 
+                      ? "text-amber-600 hover:bg-amber-50" 
+                      : "text-green-600 hover:bg-green-50"
+                  }`}
+                >
+                  {b.is_published ? <ToggleRight className="h-3.5 w-3.5" /> : <ToggleLeft className="h-3.5 w-3.5" />}
+                  {b.is_published ? "Unpublish" : "Publish"}
+                </button>
+
                 <Link
                   to={`/admin/bursaries/${b.id}`}
                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-brand-600 hover:bg-brand-50 transition"

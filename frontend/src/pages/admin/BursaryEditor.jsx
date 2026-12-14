@@ -138,7 +138,7 @@ export default function BursaryEditor() {
         <h1 className="text-xl font-bold text-slate-900">
           {isEdit ? "Edit bursary" : "New bursary"}
         </h1>
-        <div className="w-24" /> {/* Spacer for centering title */}
+        <div className="w-24" />
       </div>
 
       {toast && (
@@ -155,9 +155,7 @@ export default function BursaryEditor() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
-        {/* ================= FORM COLUMN ================= */}
         <form onSubmit={submit} className="space-y-6">
-          {/* Section 1: Basic Details */}
           <div className="card p-6 space-y-4">
             <div className="flex items-center gap-2 mb-2 pb-3 border-b border-slate-100">
               <Building2 className="h-5 w-5 text-brand-600" />
@@ -223,7 +221,6 @@ export default function BursaryEditor() {
             </div>
           </div>
 
-          {/* Section 2: Requirements & Timeline */}
           <div className="card p-6 space-y-5">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Target className="h-5 w-5 text-brand-600" />
@@ -345,7 +342,27 @@ export default function BursaryEditor() {
             </div>
           </div>
 
-          {/* Save Button */}
+          {/* NEW: Publish Toggle */}
+          <div className="card p-5 flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-slate-900">Publish to Students</h3>
+              <p className="text-sm text-slate-500">
+                {form.is_published 
+                  ? "This bursary is visible on the student dashboard." 
+                  : "This is a draft. Students cannot see or apply to it."}
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input 
+                type="checkbox" 
+                className="sr-only peer"
+                checked={form.is_published}
+                onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
+              />
+              <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+            </label>
+          </div>
+
           <div className="flex justify-end sticky bottom-4 z-10">
             <button type="submit" className="btn-primary shadow-lg" disabled={saving}>
               <Save className="h-4 w-4" />{" "}
@@ -354,7 +371,6 @@ export default function BursaryEditor() {
           </div>
         </form>
 
-        {/* ================= LIVE PREVIEW COLUMN ================= */}
         <div className="hidden lg:block sticky top-6">
           <div className="flex items-center justify-between mb-3 px-1">
             <h3 className="text-sm font-semibold text-slate-900">Live Preview</h3>
