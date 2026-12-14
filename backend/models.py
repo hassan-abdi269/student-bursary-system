@@ -188,7 +188,7 @@ class Document(TimestampMixin, db.Model):
     __tablename__ = "documents"
     id = db.Column(db.Integer, primary_key=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
-    kind = db.Column(db.String(80), nullable=False)   # kcse | admission_letter | fee_structure | ...
+    kind = db.Column(db.String(80), nullable=False)
     original_name = db.Column(db.String(255), nullable=False)
     stored_name = db.Column(db.String(255), nullable=False, unique=True)
     mime = db.Column(db.String(100))
@@ -197,23 +197,33 @@ class Document(TimestampMixin, db.Model):
     student = db.relationship("Student", back_populates="documents")
 
     def to_dict(self) -> dict:
+        is_remote = bool(
+            self.stored_name
+            and (self.stored_name.startswith("http://") or self.stored_name.startswith("https://"))
+        )
         return {
-            "id": self.id, "kind": self.kind, "original_name": self.original_name,
-            "mime": self.mime, "size": self.size, "created_at": self.created_at.isoformat(),
+            "id": self.id,
+            "kind": self.kind,
+            "original_name": self.original_name,
+            "mime": self.mime,
+            "size": self.size,
+            "created_at": self.created_at.isoformat(),
+            # ─── NEW: direct URL for <img src> ───
+            # Cloudinary URLs are returned as-is (public, no cookie needed).
+            # Local dev files fall back to the API proxy endpoint.
+            "url": self.stored_name if is_remote else f"/api/student/documents/{self.id}/download",
         }
 
 
 class Bursary(TimestampMixin, db.Model):
-    """Bursary programme metadata only. Actual files live on Document
-    and are linked to applications via ApplicationDocument."""
     __tablename__ = "bursaries"
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
     sponsor = db.Column(db.String(255))
     eligibility = db.Column(db.Text)
-    levels = db.Column(db.Text)               # JSON list of level strings
-    required_documents = db.Column(db.Text)   # JSON list of doc kinds: ["kcse","admission_letter","fee_structure"]
+    levels = db.Column(db.Text)
+    required_documents = db.Column(db.Text)
     max_amount = db.Column(db.Float)
     open_date = db.Column(db.Date)
     close_date = db.Column(db.Date)
@@ -277,10 +287,6 @@ class Application(TimestampMixin, db.Model):
 
 
 class ApplicationDocument(TimestampMixin, db.Model):
-    """Links a Document to an Application under a specific required kind.
-
-    This lets the SAME Document (e.g. the student's KCSE cert already uploaded
-    for biodata) be reused across many bursary applications."""
     __tablename__ = "application_documents"
     __table_args__ = (db.UniqueConstraint("application_id", "doc_kind", name="uq_app_doc_kind"),)
     id = db.Column(db.Integer, primary_key=True)

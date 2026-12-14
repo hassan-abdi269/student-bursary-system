@@ -29,7 +29,9 @@ function DocumentCard({ doc, onDelete, onPreview }) {
   const img = isImage(doc.mime);
   const pdf = isPdf(doc.mime);
   // ⚠️  CRITICAL: /download (student route), NOT /view (admin-only)
-  const fileUrl = assetUrl(`student/documents/${doc.id}/download`);
+  const fileUrl = doc.url && doc.url.startsWith("http")
+    ? doc.url
+    : assetUrl(`student/documents/${doc.id}/download`);
 
   return (
     <div className="rounded-xl border border-slate-200 overflow-hidden bg-white hover:shadow-md transition group">

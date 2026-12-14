@@ -503,7 +503,9 @@ export default function StudentDetail() {
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {documents.map((d) => {
-                const url = assetUrl(`student/documents/${d.id}/view`);
+                const url = d.url && d.url.startsWith("http")
+                    ? d.url
+                    : assetUrl(`student/documents/${d.id}/view`);
                 const isImg = isImageMime(d.mime);
                 const isPdf = isPdfMime(d.mime);
 

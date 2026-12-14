@@ -418,7 +418,11 @@ export default function BursaryDetail() {
                           <div className="flex items-center gap-3 mt-3 pt-3 border-t border-green-200/50">
                             {(selectedDoc.mime || "").startsWith("image/") ? (
                               <img
-                                src={assetUrl(`student/documents/${selectedDoc.id}/download`)}
+                                src={
+                                  selectedDoc.url && selectedDoc.url.startsWith("http")
+                                    ? selectedDoc.url
+                                    : assetUrl(`student/documents/${selectedDoc.id}/download`)
+                                }
                                 alt={selectedDoc.original_name}
                                 className="h-10 w-10 rounded object-cover border border-slate-200 shadow-sm"
                               />
