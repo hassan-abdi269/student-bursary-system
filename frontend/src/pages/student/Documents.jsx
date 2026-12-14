@@ -28,6 +28,7 @@ const isPdf = (mime) => /^application\/pdf$/i.test(mime || "");
 function DocumentCard({ doc, onDelete, onPreview }) {
   const img = isImage(doc.mime);
   const pdf = isPdf(doc.mime);
+  // ⚠️  CRITICAL: /download (student route), NOT /view (admin-only)
   const fileUrl = assetUrl(`student/documents/${doc.id}/download`);
 
   return (
@@ -84,9 +85,7 @@ function DocumentCard({ doc, onDelete, onPreview }) {
           <div className="text-center text-red-600">
             <FileText className="h-10 w-10 mx-auto mb-1.5" />
             <div className="text-xs font-medium">PDF document</div>
-            <div className="text-[10px] text-red-500 mt-0.5">
-              Click to open
-            </div>
+            <div className="text-[10px] text-red-500 mt-0.5">Click to open</div>
           </div>
         </a>
       ) : (
@@ -104,10 +103,7 @@ function DocumentCard({ doc, onDelete, onPreview }) {
       )}
 
       <div className="px-3 py-2">
-        <div
-          className="text-xs text-slate-700 truncate"
-          title={doc.original_name}
-        >
+        <div className="text-xs text-slate-700 truncate" title={doc.original_name}>
           {doc.original_name}
         </div>
         <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
@@ -240,8 +236,7 @@ function UploadZone({ onUpload, busy, err }) {
                   {selectedFile.name}
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5">
-                  {fmtSize(selectedFile.size)} ·{" "}
-                  {selectedFile.type || "unknown"}
+                  {fmtSize(selectedFile.size)} · {selectedFile.type || "unknown"}
                 </div>
               </div>
               <button
@@ -262,9 +257,7 @@ function UploadZone({ onUpload, busy, err }) {
                 <Upload className="h-6 w-6" />
               </div>
               <div className="font-medium text-slate-900">
-                {dragging
-                  ? "Drop file here"
-                  : "Drag & drop or click to upload"}
+                {dragging ? "Drop file here" : "Drag & drop or click to upload"}
               </div>
               <div className="text-xs text-slate-500 mt-1">
                 PDF, JPG, JPEG, PNG, WEBP · up to 5 MB
